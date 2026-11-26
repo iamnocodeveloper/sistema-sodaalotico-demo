@@ -1,0 +1,245 @@
+
+<script>
+/* =====================================================================
+   SODA A LO TICO · demo de sistema de pedidos (SPA autocontenida)
+   Datos 100 % ficticios y generados en el navegador, relativos a hoy.
+   ===================================================================== */
+
+/* ---------- Fechas ---------- */
+var TODAY = new Date(); TODAY.setHours(0,0,0,0);
+function addDays(dt,n){ var x=new Date(dt.getTime()); x.setDate(x.getDate()+n); x.setHours(0,0,0,0); return x; }
+function ymd(dt){ return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0'); }
+var MESES_L=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+var MESES_C=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+var DIAS_L=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+var DIAS_C=['D','L','M','M','J','V','S'];
+function fLarga(dt){ return DIAS_L[dt.getDay()]+' '+dt.getDate()+' de '+MESES_L[dt.getMonth()]+' de '+dt.getFullYear(); }
+function fNum(dt){ return String(dt.getDate()).padStart(2,'0')+'/'+String(dt.getMonth()+1).padStart(2,'0')+'/'+dt.getFullYear(); }
+function hhmm(h,m){ return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'); }
+function colones(n){ return '₡'+(Math.round(n)).toLocaleString('es-CR'); }
+function colonesK(n){ if(n>=1000000) return '₡'+(n/1000000).toFixed(1)+' M'; if(n>=1000) return '₡'+Math.round(n/1000)+' k'; return '₡'+Math.round(n); }
+
+/* ---------- Generador determinista ---------- */
+var _seed = 20261126;
+function rnd(){ _seed = (_seed*1103515245 + 12345) & 0x7fffffff; return _seed/0x7fffffff; }
+function ri(a,b){ return a + Math.floor(rnd()*(b-a+1)); }
+function pick(a){ return a[Math.floor(rnd()*a.length)]; }
+function wpick(pares){ var r=rnd(), acum=0; for(var i=0;i<pares.length;i++){ acum+=pares[i][1]; if(r<acum) return pares[i][0]; } return pares[pares.length-1][0]; }
+
+/* ---------- Carta ---------- */
+var CARTASEC = ['Desayunos','Platos fuertes y casados','Bocas y antojitos','Refrescos y bebidas','Postres'];
+var PLATOS = [
+  {id:'p01', sec:'Desayunos', nombre:'Gallo pinto con huevos', precio:2800, stock:24},
+  {id:'p02', sec:'Desayunos', nombre:'Gallo pinto con natilla', precio:2500, stock:30},
+  {id:'p03', sec:'Desayunos', nombre:'Huevos rancheros', precio:3200, stock:18},
+  {id:'p04', sec:'Desayunos', nombre:'Chorreadas con natilla', precio:2400, stock:22},
+  {id:'p05', sec:'Desayunos', nombre:'Empanada de queso de desayuno', precio:1800, stock:26},
+  {id:'p06', sec:'Desayunos', nombre:'Café chorreado', precio:1200, stock:60},
+  {id:'p07', sec:'Platos fuertes y casados', nombre:'Casado con carne en salsa', precio:4500, stock:16},
+  {id:'p08', sec:'Platos fuertes y casados', nombre:'Casado con pollo', precio:4200, stock:20},
+  {id:'p09', sec:'Platos fuertes y casados', nombre:'Casado con pescado', precio:5200, stock:9},
+  {id:'p10', sec:'Platos fuertes y casados', nombre:'Olla de carne', precio:4800, stock:14},
+  {id:'p11', sec:'Platos fuertes y casados', nombre:'Arroz con pollo', precio:4300, stock:18},
+  {id:'p12', sec:'Platos fuertes y casados', nombre:'Arroz con camarones', precio:5800, stock:7},
+  {id:'p13', sec:'Platos fuertes y casados', nombre:'Chifrijo', precio:4000, stock:12},
+  {id:'p14', sec:'Bocas y antojitos', nombre:'Vigorón', precio:2800, stock:15},
+  {id:'p15', sec:'Bocas y antojitos', nombre:'Empanada de carne', precio:2200, stock:24},
+  {id:'p16', sec:'Bocas y antojitos', nombre:'Empanada de queso', precio:1900, stock:26},
+  {id:'p17', sec:'Bocas y antojitos', nombre:'Patacones con frijoles', precio:2500, stock:16},
+  {id:'p18', sec:'Bocas y antojitos', nombre:'Tortilla palmeada', precio:1500, stock:20},
+  {id:'p19', sec:'Refrescos y bebidas', nombre:'Refresco natural de cas', precio:1500, stock:40},
+  {id:'p20', sec:'Refrescos y bebidas', nombre:'Refresco de tamarindo', precio:1500, stock:38},
+  {id:'p21', sec:'Refrescos y bebidas', nombre:'Refresco de horchata', precio:1600, stock:34},
+  {id:'p22', sec:'Refrescos y bebidas', nombre:'Café con leche', precio:1600, stock:40},
+  {id:'p23', sec:'Refrescos y bebidas', nombre:'Agua embotellada', precio:1000, stock:50},
+  {id:'p24', sec:'Refrescos y bebidas', nombre:'Cerveza', precio:2200, stock:24},
+  {id:'p25', sec:'Postres', nombre:'Tres leches', precio:2500, stock:10},
+  {id:'p26', sec:'Postres', nombre:'Flan de coco', precio:2200, stock:12},
+  {id:'p27', sec:'Postres', nombre:'Arroz con leche', precio:2000, stock:14},
+  {id:'p28', sec:'Postres', nombre:'Helado de vainilla', precio:1800, stock:18}
+];
+var PLATO = {}; PLATOS.forEach(function(p){ p.agotado=false; PLATO[p.id]=p; });
+var PLATOS_MESA = ['p01','p02','p03','p04','p05','p06','p07','p08','p09','p10','p11','p12','p13','p14','p15','p16','p17','p18','p19','p20','p21','p22','p23','p25','p26','p27'];
+var PLATOS_DESAY = ['p01','p02','p03','p04','p05','p06','p22'];
+
+/* ---------- Insumos (bodega) ---------- */
+var INSUMOS = [
+  {n:'Café en grano', u:'kg', stock:2.4, min:3.0},
+  {n:'Queso fresco', u:'kg', stock:5.5, min:4.0},
+  {n:'Tortillas de maíz', u:'paq', stock:12, min:10},
+  {n:'Carne de res en salsa', u:'kg', stock:6.8, min:5.0},
+  {n:'Pollo', u:'kg', stock:4.2, min:5.0},
+  {n:'Frijoles negros', u:'kg', stock:9.0, min:6.0},
+  {n:'Arroz', u:'kg', stock:22, min:15},
+  {n:'Plátano maduro', u:'unid', stock:18, min:15},
+  {n:'Leche', u:'lt', stock:11, min:8},
+  {n:'Camarones', u:'kg', stock:1.6, min:2.5},
+  {n:'Pescado fresco', u:'kg', stock:3.1, min:2.5},
+  {n:'Gaseosas y refrescos', u:'caja', stock:7, min:6}
+];
+
+/* ---------- Clientes ---------- */
+var CLIENTES = [
+  {id:'c1', nombre:'Karla Jiménez Vargas', tel:'+506 8812 4471', zona:'Escazú centro', notas:'Pide casado con carne y refresco natural. Prefiere SINPE.'},
+  {id:'c2', nombre:'Luis Diego Mora', tel:'+506 8720 3319', zona:'San Rafael de Escazú', notas:'Cliente repetido: arroz con pollo los viernes.'},
+  {id:'c3', nombre:'Alejandra Rojas', tel:'+506 8602 1180', zona:'Bello Horizonte', notas:'Lleva para la oficina; pide que esté listo a las 11:30.'},
+  {id:'c4', nombre:'Marta Solano Vega', tel:'+506 8345 9021', zona:'Guachipelín', notas:'Alérgica al camarón.'},
+  {id:'c5', nombre:'Randall Núñez', tel:'+506 8955 4471', zona:'San Antonio de Escazú', notas:'Viene a almorzar con compañeros de trabajo.'},
+  {id:'c6', nombre:'Génesis Chaves', tel:'+506 8210 7742', zona:'Escazú centro', notas:'Le encantan los postres; pide tres leches.'},
+  {id:'c7', nombre:'Esteban Quesada', tel:'+506 8477 5580', zona:'Santa Ana centro', notas:'Pide por app de entrega cuando trabaja tarde.'},
+  {id:'c8', nombre:'Natalia Brenes', tel:'+506 8763 9914', zona:'Multiplaza', notas:'Pide desayuno para la familia los domingos.'},
+  {id:'c9', nombre:'Óscar Villalobos', tel:'+506 8891 6053', zona:'Guachipelín', notas:'Reuniones de trabajo; pide varias bocas.'},
+  {id:'c10', nombre:'Fabiola Araya', tel:'+506 8109 3376', zona:'San Rafael de Escazú', notas:'Prefiere para llevar y pagar con tarjeta.'}
+];
+var CLI = {}; CLIENTES.forEach(function(c){ c.fc=[]; CLI[c.id]=c; });
+
+/* ---------- Mesas ---------- */
+var MESAS = [
+  {id:'M1', cap:2, estado:'ocupada'}, {id:'M2', cap:4, estado:'ocupada'},
+  {id:'M3', cap:2, estado:'libre'},   {id:'M4', cap:6, estado:'limpiar'},
+  {id:'M5', cap:4, estado:'ocupada'}, {id:'M6', cap:2, estado:'libre'},
+  {id:'M7', cap:6, estado:'ocupada'}, {id:'M8', cap:4, estado:'libre'},
+  {id:'M9', cap:2, estado:'limpiar'}, {id:'M10',cap:4, estado:'ocupada'},
+  {id:'M11',cap:6, estado:'libre'},   {id:'M12',cap:2, estado:'libre'}
+];
+var M = {}; MESAS.forEach(function(m){ M[m.id]=m; });
+
+/* ---------- Estados, orígenes y pagos ---------- */
+var ESTADOS = [
+  {k:'nuevo', t:'Nuevo'}, {k:'confirmado', t:'Confirmado'}, {k:'en_preparacion', t:'En preparación'},
+  {k:'listo', t:'Listo'}, {k:'entregado', t:'Entregado'}, {k:'cancelado', t:'Cancelado'}
+];
+var EST = {}; ESTADOS.forEach(function(e){ EST[e.k]=e; });
+var ORIGENES = [
+  {k:'whatsapp', t:'WhatsApp'}, {k:'mesa', t:'En mesa'}, {k:'llevar', t:'Para llevar'}, {k:'app', t:'App de entrega'}
+];
+var ORG = {}; ORIGENES.forEach(function(o){ ORG[o.k]=o; });
+var PAGOS = [ {k:'sinpe', t:'SINPE Móvil'}, {k:'efectivo', t:'Efectivo'}, {k:'tarjeta', t:'Tarjeta'}, {k:'app', t:'App de entrega'} ];
+var PAG = {}; PAGOS.forEach(function(p){ PAG[p.k]=p; });
+var COMISION_APP = 0.25; /* comisión de ejemplo de una app de entrega */
+
+/* ---------- Pedidos ---------- */
+var PEDIDOS = [];
+var _cod = 1000;
+function mkPedido(o){
+  o.id = 'ped'+(PEDIDOS.length+1);
+  o.cod = '#'+(_cod++);
+  o.cerrada = !!o.cerrada;
+  o.verificado = !!o.verificado;
+  o.hist = o.hist || [];
+  PEDIDOS.push(o);
+  return o;
+}
+function lineaTotal(it){ var p=PLATO[it.p]; return (p?p.precio:0)*it.c; }
+function pedidoTotal(p){ return p.items.reduce(function(a,it){ return a+lineaTotal(it); },0); }
+function pedidoPlatos(p){ return p.items.reduce(function(a,it){ return a+it.c; },0); }
+
+function hoyA(h,m,off){
+  var d = addDays(TODAY, off||0);
+  d.setHours(h,m,0,0);
+  return d;
+}
+function hist(estadoArr){
+  return estadoArr.map(function(x){ return {e:x.e, hh:x.hh}; });
+}
+
+/* ---------- A) Semilla: pedidos de HOY ---------- */
+/* Desayunos ya entregados (6:00 - 10:30) */
+mkPedido({ origen:'whatsapp', cli:'c8', estado:'entregado', pago:'sinpe', verificado:true, creado:hoyA(6,35), cerrada:false,
+  items:[{p:'p01',c:2},{p:'p06',c:2},{p:'p04',c:1}], hist:hist([{e:'confirmado',hh:'6:36'},{e:'en_preparacion',hh:'6:40'},{e:'listo',hh:'6:52'},{e:'entregado',hh:'7:10'}]) });
+mkPedido({ origen:'llevar', cli:'c3', estado:'entregado', pago:'efectivo', verificado:true, creado:hoyA(6,50), cerrada:false,
+  items:[{p:'p02',c:2},{p:'p06',c:1}], hist:hist([{e:'confirmado',hh:'6:51'},{e:'en_preparacion',hh:'6:55'},{e:'listo',hh:'7:06'},{e:'entregado',hh:'7:20'}]) });
+mkPedido({ origen:'app', cli:'c7', estado:'entregado', pago:'app', verificado:true, creado:hoyA(7,15), cerrada:false,
+  items:[{p:'p03',c:1},{p:'p06',c:1}], hist:hist([{e:'confirmado',hh:'7:16'},{e:'en_preparacion',hh:'7:20'},{e:'listo',hh:'7:34'},{e:'entregado',hh:'7:58'}]) });
+mkPedido({ origen:'mesa', cli:null, nombre:'Señora Ureña', tel:'', estado:'entregado', pago:'efectivo', verificado:true, creado:hoyA(7,40), mesa:'M4', cerrada:true,
+  items:[{p:'p01',c:1},{p:'p06',c:1}], hist:hist([{e:'confirmado',hh:'7:41'},{e:'en_preparacion',hh:'7:44'},{e:'listo',hh:'7:55'},{e:'entregado',hh:'8:05'}]) });
+mkPedido({ origen:'whatsapp', cli:'c1', estado:'entregado', pago:'sinpe', verificado:true, creado:hoyA(8,5), cerrada:false,
+  items:[{p:'p04',c:2},{p:'p19',c:2}], hist:hist([{e:'confirmado',hh:'8:06'},{e:'en_preparacion',hh:'8:10'},{e:'listo',hh:'8:22'},{e:'entregado',hh:'8:40'}]) });
+mkPedido({ origen:'llevar', cli:'c10', estado:'entregado', pago:'tarjeta', verificado:true, creado:hoyA(9,10), cerrada:false,
+  items:[{p:'p05',c:3},{p:'p20',c:2}], hist:hist([{e:'confirmado',hh:'9:11'},{e:'en_preparacion',hh:'9:14'},{e:'listo',hh:'9:26'},{e:'entregado',hh:'9:40'}]) });
+mkPedido({ origen:'app', cli:'c9', estado:'entregado', pago:'app', verificado:true, creado:hoyA(9,55), cerrada:false,
+  items:[{p:'p11',c:2},{p:'p15',c:2},{p:'p19',c:2}], hist:hist([{e:'confirmado',hh:'9:56'},{e:'en_preparacion',hh:'10:00'},{e:'listo',hh:'10:18'},{e:'entregado',hh:'10:40'}]) });
+
+/* Mesa M4 quedó por limpiar tras esa cuenta */
+
+/* Pedidos activos del almuerzo */
+mkPedido({ origen:'whatsapp', cli:'c1', estado:'nuevo', pago:'sinpe', verificado:false, creado:hoyA(11,40),
+  items:[{p:'p07',c:1},{p:'p19',c:2}], nota:'Sin cebolla en el casado.' });
+mkPedido({ origen:'llevar', cli:'c3', estado:'nuevo', pago:'efectivo', verificado:false, creado:hoyA(11,52),
+  items:[{p:'p11',c:2},{p:'p20',c:1}] });
+mkPedido({ origen:'whatsapp', cli:'c2', estado:'confirmado', pago:'sinpe', verificado:true, creado:hoyA(11,20),
+  items:[{p:'p08',c:2},{p:'p21',c:2}], hist:hist([{e:'confirmado',hh:'11:22'}]) });
+mkPedido({ origen:'mesa', cli:'c5', estado:'en_preparacion', pago:'tarjeta', verificado:false, creado:hoyA(11,15), mesa:'M1',
+  items:[{p:'p07',c:2},{p:'p19',c:2}], hist:hist([{e:'confirmado',hh:'11:16'},{e:'en_preparacion',hh:'11:22'}]) });
+mkPedido({ origen:'whatsapp', cli:'c4', estado:'en_preparacion', pago:'sinpe', verificado:false, creado:hoyA(11,30),
+  items:[{p:'p10',c:2},{p:'p16',c:2}], hist:hist([{e:'confirmado',hh:'11:32'},{e:'en_preparacion',hh:'11:44'}]) });
+mkPedido({ origen:'mesa', cli:'c6', estado:'en_preparacion', pago:'efectivo', verificado:false, creado:hoyA(11,25), mesa:'M2',
+  items:[{p:'p13',c:1},{p:'p17',c:1},{p:'p25',c:2}], hist:hist([{e:'confirmado',hh:'11:26'},{e:'en_preparacion',hh:'11:38'}]) });
+mkPedido({ origen:'whatsapp', cli:'c9', estado:'listo', pago:'sinpe', verificado:true, creado:hoyA(11,5),
+  items:[{p:'p12',c:1},{p:'p21',c:1}], hist:hist([{e:'confirmado',hh:'11:06'},{e:'en_preparacion',hh:'11:12'},{e:'listo',hh:'11:34'}]) });
+mkPedido({ origen:'mesa', cli:'c6', estado:'listo', pago:'efectivo', verificado:false, creado:hoyA(10,50), mesa:'M5',
+  items:[{p:'p26',c:2},{p:'p06',c:2}], hist:hist([{e:'confirmado',hh:'10:51'},{e:'en_preparacion',hh:'10:56'},{e:'listo',hh:'11:20'}]) });
+mkPedido({ origen:'mesa', cli:'c5', estado:'en_preparacion', pago:'tarjeta', verificado:false, creado:hoyA(11,10), mesa:'M7',
+  items:[{p:'p09',c:2},{p:'p18',c:2},{p:'p19',c:2}], hist:hist([{e:'confirmado',hh:'11:11'},{e:'en_preparacion',hh:'11:18'}]) });
+mkPedido({ origen:'mesa', cli:'c6', estado:'entregado', pago:'efectivo', verificado:false, creado:hoyA(11,0), mesa:'M10',
+  items:[{p:'p14',c:2},{p:'p20',c:2}], hist:hist([{e:'confirmado',hh:'11:01'},{e:'en_preparacion',hh:'11:06'},{e:'listo',hh:'11:18'},{e:'entregado',hh:'11:28'}]) });
+mkPedido({ origen:'app', cli:'c7', estado:'confirmado', pago:'app', verificado:true, creado:hoyA(11,45),
+  items:[{p:'p08',c:1},{p:'p19',c:1}], hist:hist([{e:'confirmado',hh:'11:46'}]) });
+mkPedido({ origen:'llevar', cli:'c10', estado:'cancelado', pago:'tarjeta', verificado:false, creado:hoyA(10,20),
+  items:[{p:'p11',c:1}], nota:'El cliente canceló: ya no alcanzaba el tiempo.', hist:hist([{e:'cancelado',hh:'10:26'}]) });
+
+/* Más entregados del mediodía para dar volumen a la caja (11:00–12:00) */
+mkPedido({ origen:'app', cli:'c9', estado:'entregado', pago:'app', verificado:true, creado:hoyA(10,15), cerrada:false,
+  items:[{p:'p07',c:3},{p:'p19',c:3}], hist:hist([{e:'confirmado',hh:'10:16'},{e:'en_preparacion',hh:'10:22'},{e:'listo',hh:'10:40'},{e:'entregado',hh:'11:02'}]) });
+mkPedido({ origen:'whatsapp', cli:'c2', estado:'entregado', pago:'sinpe', verificado:true, creado:hoyA(9,30), cerrada:false,
+  items:[{p:'p13',c:2},{p:'p20',c:2}], hist:hist([{e:'confirmado',hh:'9:31'},{e:'en_preparacion',hh:'9:36'},{e:'listo',hh:'9:52'},{e:'entregado',hh:'10:12'}]) });
+mkPedido({ origen:'llevar', cli:'c3', estado:'entregado', pago:'tarjeta', verificado:true, creado:hoyA(8,40), cerrada:false,
+  items:[{p:'p14',c:1},{p:'p17',c:1},{p:'p21',c:1}], hist:hist([{e:'confirmado',hh:'8:41'},{e:'en_preparacion',hh:'8:45'},{e:'listo',hh:'9:00'},{e:'entregado',hh:'9:20'}]) });
+
+/* ---------- B) Semilla: pedidos del mes (días anteriores) ---------- */
+(function(){
+  for(var off=-30; off<=-1; off++){
+    var d = addDays(TODAY, off);
+    var dow = d.getDay();
+    var base = dow===0?10:(dow===5||dow===6)?20:14;
+    var n = Math.max(4, base + ri(-3,3));
+    for(var k=0;k<n;k++){
+      var origen = wpick([['app',0.40],['whatsapp',0.28],['llevar',0.20],['mesa',0.12]]);
+      var pago = origen==='app' ? 'app' : wpick([['sinpe',0.4],['efectivo',0.35],['tarjeta',0.25]]);
+      var nItems = ri(1,3);
+      var items=[], usados={};
+      for(var j=0;j<nItems;j++){
+        var pid = pick(origen==='mesa'?PLATOS_MESA:PLATOS_MESA);
+        if(usados[pid]){ j--; continue; }
+        usados[pid]=1;
+        items.push({p:pid, c:ri(1,2)});
+      }
+      var esDesay = d.getDay()===0;
+      var hh = esDesay ? ri(8,11) : ri(6,17);
+      var mm = ri(0,59);
+      var cliId = (origen==='mesa' && rnd()<0.4) ? null : pick(CLIENTES).id;
+      var est = pick(['entregado','entregado','entregado','entregado','cancelado']);
+      mkPedido({ origen:origen, cli:cliId, nombre:cliId?null:'Cliente de paso', tel:'', estado:est, pago:pago, verificado:true,
+        creado:hoyA(hh,mm,off), items:items });
+    }
+  }
+})();
+
+/* ---------- Índices auxiliares ---------- */
+function clienteDe(p){
+  if(p.cli) return CLI[p.cli];
+  return {id:null, nombre:p.nombre||'Cliente de paso', tel:p.tel||'', zona:'—', notas:''};
+}
+function nombreCliente(p){ return clienteDe(p).nombre; }
+function telCliente(p){ return clienteDe(p).tel||'—'; }
+function pedidosDeMesa(mesaId){ return PEDIDOS.filter(function(p){ return p.mesa===mesaId && p.estado!=='cancelado'; }); }
+function cuentaMesa(mesaId){ return pedidosDeMesa(mesaId).filter(function(p){ return !p.cerrada; }); }
+function totalCuentaMesa(mesaId){ return cuentaMesa(mesaId).reduce(function(a,p){ return a+pedidoTotal(p); },0); }
+function pedidosHoy(){ return PEDIDOS.filter(function(p){ return p.creado.getFullYear()===TODAY.getFullYear() && p.creado.getMonth()===TODAY.getMonth() && p.creado.getDate()===TODAY.getDate(); }); }
+function pedidosDelMes(){ return PEDIDOS.filter(function(p){ return p.creado.getFullYear()===TODAY.getFullYear() && p.creado.getMonth()===TODAY.getMonth(); }); }
+function proximoEstado(k){
+  var flujo=['nuevo','confirmado','en_preparacion','listo','entregado'];
+  var i=flujo.indexOf(k);
+  return i>=0 && i<flujo.length-1 ? flujo[i+1] : null;
+}
+</script>

@@ -1,0 +1,123 @@
+
+<script>
+/* ================= RECORRIDO GUIADO (8 pasos) ================= */
+var TOUR_STEPS=[
+  {sec:'panel', target:'#tour-panel', title:'El panel del día',
+   text:'Lo que hay que resolver hoy en una sola pantalla: pedidos nuevos sin confirmar, los que están en preparación, los listos para entregar, los entregados, las mesas ocupadas y los cobros por verificar. Cada tarjeta lleva a su sección.'},
+  {sec:'pedidos', target:'#tour-bandeja', title:'La bandeja de pedidos y sus estados',
+   text:'Aquí caen todos los pedidos: los que entran por WhatsApp, los de mesa y los que son para llevar. Cada uno avanza por sus estados —nuevo, confirmado, en preparación, listo y entregado— con un toque. El color indica de dónde vino cada pedido.'},
+  {sec:'pedidos', target:'#tour-aviso', title:'El detalle y el aviso por WhatsApp',
+   before:function(){ closeModal(); var p=pedidosHoy().filter(function(x){return x.origen==='whatsapp' && x.estado==='nuevo';})[0] || pedidosHoy().filter(function(x){return x.origen==='whatsapp';})[0]; if(p){ openPedido(p.id); var el=document.querySelector('#tour-aviso'); if(el) el.scrollIntoView({block:'center'}); } },
+   text:'Al abrir un pedido se ve el cliente, los platos con cantidades, el total en colones y todo el historial de lo que pasó con ese pedido. Con un botón se le avisa al cliente por WhatsApp (desde el número de la soda). Aquí es una maqueta: no se envía nada.'},
+  {sec:'mesas', target:'#tour-mesas', title:'Las mesas y el cierre de cuenta',
+   before:function(){ closeModal(); },
+   text:'El mapa del salón muestra cada mesa libre, ocupada con su cuenta abierta o por limpiar. Al tocar una mesa ocupada se ve la cuenta con sus platos y el total, y se cierra y cobra con un botón; la mesa queda por limpiar.'},
+  {sec:'cocina', target:'#tour-cocina', title:'La cocina (comandas)',
+   before:function(){ closeModal(); },
+   text:'La pantalla que ve la cocina: solo los pedidos en preparación, ordenados del más viejo al más nuevo, con cuánto llevan esperando y la nota del cliente. Cuando el plato sale, se marca «listo» y pasa a entrega.'},
+  {sec:'carta', target:'#tour-carta', title:'La carta y el inventario',
+   before:function(){ closeModal(); },
+   text:'Todos los platos por sección con el precio editable y la existencia de cada uno. Un plato se puede marcar como agotado con un toque, y arriba sale el aviso cuando un insumo baja del mínimo, para reponer antes del servicio.'},
+  {sec:'caja', target:'#tour-comision', title:'La comisión evitada',
+   before:function(){ closeModal(); },
+   text:'La pantalla que muestra el ahorro: el mismo pedido entrando por una app de entrega (que se queda con el 25 %) contra el mismo pedido atendido directo por WhatsApp o para llevar. Abajo está el acumulado del mes de comisión que no se pagó.'},
+  {sec:'informes', target:'#tour-informes', title:'Los informes',
+   before:function(){ closeModal(); },
+   text:'Ventas por día de la semana, la hora punta comparando desayuno con almuerzo, los platos más vendidos del mes y el ticket promedio por día. Con esto se decide qué empujar y a qué hora reforzar.'}
+];
+var tour={active:false,i:0,auto:false,autoT:null,autoStart:0,tickT:null};
+function startTour(){
+  enterApp();
+  tour.active=true; tour.i=0;
+  $('#tour-close').style.display='block';
+  var bt=$('#btn-tour'); if(bt) bt.style.visibility='hidden';
+  showStep(0);
+}
+function endTour(silent){
+  tour.active=false; stopAuto();
+  $('#tour-spot').style.display='none'; $('#tour-card').style.display='none'; $('#tour-close').style.display='none';
+  var bt=$('#btn-tour'); if(bt) bt.style.visibility='visible';
+  if(!silent) toast('Recorrido finalizado.');
+}
+function showStep(n){
+  tour.i=Math.max(0, Math.min(TOUR_STEPS.length-1, n));
+  var st=TOUR_STEPS[tour.i];
+  closeModal();
+  go(st.sec);
+  if(st.before) st.before();
+  tour.active=true;
+  requestAnimationFrame(function(){ setTimeout(placeStep,70); });
+  renderCard();
+}
+function renderCard(){
+  var st=TOUR_STEPS[tour.i], n=tour.i+1, tot=TOUR_STEPS.length;
+  $('#tour-card').innerHTML =
+    '<div class="step">Paso '+n+' de '+tot+'</div>'
+    + '<h3>'+st.title+'</h3><p>'+st.text+'</p>'
+    + '<div class="prog '+(tour.auto?'on':'')+'"><i id="tour-prog"></i></div>'
+    + '<div class="navrow">'
+    + '<button class="btn sm" onclick="prevStep()" '+(tour.i===0?'disabled':'')+'>Atrás</button>'
+    + '<button class="btn sm primary" onclick="nextStep()">'+(tour.i===tot-1?'Finalizar':'Siguiente')+'</button>'
+    + '<span class="sp"></span>'
+    + '<button class="btn sm" onclick="toggleAuto()">'+(tour.auto?'Pausar':'Automático')+'</button>'
+    + '<button class="btn sm" onclick="endTour()">Salir</button>'
+    + '</div>';
+  $('#tour-card').style.display='block';
+}
+function nextStep(){ if(tour.i>=TOUR_STEPS.length-1) endTour(); else showStep(tour.i+1); }
+function prevStep(){ showStep(tour.i-1); }
+function toggleAuto(){
+  if(tour.auto){ stopAuto(); }
+  else {
+    tour.auto=true; tour.autoStart=Date.now();
+    var pr=$('#tour-card').querySelector('.prog'); if(pr) pr.classList.add('on');
+    tour.autoT=setInterval(function(){ if(tour.i>=TOUR_STEPS.length-1){ stopAuto(); return; } showStep(tour.i+1); tour.autoStart=Date.now(); },6500);
+    tour.tickT=setInterval(function(){ var el=$('#tour-prog'); if(el){ el.style.width=Math.min(100,(Date.now()-tour.autoStart)/6500*100)+'%'; } },100);
+    renderCard();
+  }
+}
+function stopAuto(){ tour.auto=false; clearInterval(tour.autoT); clearInterval(tour.tickT); var el=$('#tour-prog'); if(el) el.style.width='0'; }
+function placeStep(){
+  if(!tour.active) return;
+  var st=TOUR_STEPS[tour.i];
+  var el=document.querySelector(st.target);
+  if(!el || el.offsetParent===null){
+    $('#tour-spot').style.display='none';
+    var c0=$('#tour-card'); c0.style.left='14px'; c0.style.top='70px';
+    return;
+  }
+  var r=el.getBoundingClientRect(), pad=8, sp=$('#tour-spot');
+  sp.style.display='block';
+  sp.style.left=Math.max(4,r.left-pad)+'px';
+  sp.style.top=Math.max(4,r.top-pad)+'px';
+  sp.style.width=Math.min(r.width+pad*2, window.innerWidth-8)+'px';
+  sp.style.height=(r.height+pad*2)+'px';
+  var card=$('#tour-card');
+  var cw=Math.min(394, window.innerWidth-28);
+  var ch=card.offsetHeight||220;
+  var left=r.left;
+  if(left+cw>window.innerWidth-14) left=window.innerWidth-cw-14;
+  if(left<14) left=14;
+  var top=r.bottom+14;
+  if(top+ch>window.innerHeight-14) top=Math.max(14, r.top-ch-14);
+  card.style.left=left+'px'; card.style.top=top+'px';
+  card.style.width=cw+'px';
+}
+window.addEventListener('resize', function(){ if(tour.active) placeStep(); });
+window.addEventListener('scroll', function(){ if(tour.active) placeStep(); }, true);
+document.addEventListener('keydown', function(e){
+  if(!tour.active) return;
+  if(e.key==='ArrowRight') nextStep();
+  else if(e.key==='ArrowLeft') prevStep();
+  else if(e.key==='Escape') endTour();
+});
+
+/* ================= INIT ================= */
+function init(){
+  renderPanel(); renderPedidos(); renderMesas(); renderCocina();
+  renderCarta(); renderClientes(); renderCaja(); renderInformes();
+}
+init();
+</script>
+</body>
+</html>

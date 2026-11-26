@@ -1,0 +1,197 @@
+
+<script>
+/* ================= HELPERS ================= */
+function $(s){ return document.querySelector(s); }
+function $$(s){ return Array.prototype.slice.call(document.querySelectorAll(s)); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function initials(n){ return n.split(' ').filter(function(w){return w.length>2;}).slice(0,2).map(function(w){return w[0];}).join('').toUpperCase()||'?'; }
+function shortName(n){ return n.split(' ').slice(0,2).join(' '); }
+function toast(m){ var t=$('#toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._t); t._t=setTimeout(function(){ t.classList.remove('on'); },2900); }
+function pillEstado(k){ return '<span class="pill p-'+k+'"><span class="dot"></span>'+EST[k].t+'</span>'; }
+function pillOrigen(k){ return '<span class="pill o-'+k+'"><span class="dot"></span>'+ORG[k].t+'</span>'; }
+function pillPago(k){ return '<span class="pill" style="background:#f0ebe0;color:#5d5245"><span class="dot"></span>'+PAG[k].t+'</span>'; }
+function horaDe(dt){ return hhmm(dt.getHours(), dt.getMinutes()); }
+var AHORA_MIN = 12*60+5; /* hora del local usada para los tiempos de espera */
+function minutosDesde(p){ var t=p.creado.getHours()*60+p.creado.getMinutes(); return Math.max(0, AHORA_MIN-t); }
+function esperaTxt(p){ var m=minutosDesde(p); return m<60 ? m+' min' : Math.floor(m/60)+' h '+(m%60)+' min'; }
+function esperaCls(p){ var m=minutosDesde(p); return m<=15?'ok':m<=30?'medio':'alto'; }
+
+/* ================= NAVEGACIÓN ================= */
+var currentSec='panel';
+var CRUMB={panel:'Soda A Lo Tico · Salón',pedidos:'Bandeja de pedidos',mesas:'Mesas y salón',cocina:'Cocina · comandas',carta:'Carta e inventario',clientes:'Clientes',caja:'Caja del día',informes:'Informes'};
+function go(sec){
+  currentSec=sec;
+  $$('.sec').forEach(function(s){ s.classList.toggle('on', s.id==='sec-'+sec); });
+  $$('#nav button[data-sec]').forEach(function(b){ b.classList.toggle('active', b.dataset.sec===sec); });
+  $('#crumb').textContent = CRUMB[sec]||'';
+  window.scrollTo(0,0);
+  closeSide();
+  if(tour.active && TOUR_STEPS[tour.i].sec!==sec){ endTour(true); toast('Recorrido cerrado: cambió de sección.'); }
+}
+function toggleSide(){ $('#side').classList.toggle('open'); $('#scrim').classList.toggle('on'); }
+function closeSide(){ $('#side').classList.remove('open'); $('#scrim').classList.remove('on'); }
+function enterApp(){ $('#welcome').style.display='none'; }
+function openModal(){ $('#modal').classList.add('on'); }
+function closeModal(){ $('#modal').classList.remove('on'); }
+
+/* ================= PANEL DEL DÍA ================= */
+function renderPanel(){
+  $('#today-label').textContent = fLarga(TODAY);
+  $('#origen-fecha').textContent = 'Hoy · '+TODAY.getDate()+' de '+MESES_L[TODAY.getMonth()];
+  var hoy = pedidosHoy();
+  var activo = hoy.filter(function(p){ return p.estado!=='cancelado'; });
+  var nuevos = hoy.filter(function(p){ return p.estado==='nuevo'; });
+  var prepa  = hoy.filter(function(p){ return p.estado==='en_preparacion'; });
+  var listos = hoy.filter(function(p){ return p.estado==='listo'; });
+  var entregados = hoy.filter(function(p){ return p.estado==='entregado'; });
+  var ocupadas = MESAS.filter(function(m){ return m.estado==='ocupada'; });
+  var cobros = hoy.filter(function(p){ return !p.verificado && p.estado!=='cancelado' && (p.pago==='sinpe'||p.pago==='efectivo'||p.pago==='tarjeta'); });
+
+  $('#k-nuevos').textContent = nuevos.length;
+  $('#k-nuevos-t').textContent = nuevos.length? 'esperando confirmación' : 'nada sin confirmar';
+  $('#k-prepa').textContent = prepa.length;
+  $('#k-prepa-t').textContent = prepa.reduce(function(a,p){return a+pedidoPlatos(p);},0)+' platos en cocina';
+  $('#k-listos').textContent = listos.length;
+  $('#k-listos-t').textContent = listos.length? 'por entregar' : 'nada por entregar';
+  $('#k-entregados').textContent = entregados.length;
+  $('#k-entregados-t').textContent = colonesK(entregados.reduce(function(a,p){return a+pedidoTotal(p);},0))+' entregado hoy';
+  $('#k-mesas').textContent = ocupadas.length;
+  $('#k-mesas-t').textContent = 'de '+MESAS.length+' mesas · '+MESAS.filter(function(m){return m.estado==='limpiar';}).length+' por limpiar';
+  $('#k-cobros').textContent = cobros.length;
+  $('#k-cobros-t').textContent = colonesK(cobros.reduce(function(a,p){return a+pedidoTotal(p);},0))+' por verificar';
+
+  /* pedidos de hoy por origen */
+  var porOrigen={whatsapp:0,mesa:0,llevar:0,app:0}, montoOrigen={whatsapp:0,mesa:0,llevar:0,app:0};
+  activo.forEach(function(p){ porOrigen[p.origen]++; montoOrigen[p.origen]+=pedidoTotal(p); });
+  var maxO = Math.max.apply(null, Object.keys(porOrigen).map(function(k){return porOrigen[k];}))||1;
+  $('#panel-origen').innerHTML = ORIGENES.map(function(o){
+    return '<div class="hbar"><span class="lb">'+o.t+'</span><span class="tr"><i style="width:'+(porOrigen[o.k]/maxO*100)+'%;background:var(--'+o.k+')"></i></span><span class="vl">'+porOrigen[o.k]+' · '+colonesK(montoOrigen[o.k])+'</span></div>';
+  }).join('') + '<div style="font-size:11.5px;color:var(--gray);margin-top:8px">Total del día: '+colones(activo.reduce(function(a,p){return a+pedidoTotal(p);},0))+' · '+activo.length+' pedidos</div>';
+
+  /* lo que hay que resolver ahora */
+  var pend='';
+  nuevos.slice(0,3).forEach(function(p){
+    pend += '<div class="task"><div class="sq"></div><div><b>Confirmar pedido '+p.cod+' · '+esc(nombreCliente(p))+'</b><div style="font-size:12px;color:var(--gray)">'+ORG[p.origen].t+' · entró '+horaDe(p.creado)+' · '+colones(pedidoTotal(p))+'</div></div></div>';
+  });
+  listos.forEach(function(p){
+    pend += '<div class="task"><div class="sq"></div><div><b>Entregar pedido '+p.cod+' · '+esc(nombreCliente(p))+'</b><div style="font-size:12px;color:var(--gray)">'+ORG[p.origen].t+' · listo, listo para salir</div></div></div>';
+  });
+  cobros.slice(0,2).forEach(function(p){
+    pend += '<div class="task"><div class="sq"></div><div><b>Verificar cobro '+colones(pedidoTotal(p))+'</b><div style="font-size:12px;color:var(--gray)">'+esc(nombreCliente(p))+' · '+PAG[p.pago].t+' · pedido '+p.cod+'</div></div></div>';
+  });
+  MESAS.filter(function(m){return m.estado==='limpiar';}).forEach(function(m){
+    pend += '<div class="task"><div class="sq"></div><div><b>Limpiar la '+m.id+'</b><div style="font-size:12px;color:var(--gray)">Mesa libre, pendiente de aseo</div></div></div>';
+  });
+  $('#pendientes').innerHTML = pend || '<div class="note">No hay pendientes para ahora.</div>';
+
+  /* estado de las mesas */
+  var porEstado={libre:0,ocupada:0,limpiar:0};
+  MESAS.forEach(function(m){ porEstado[m.estado]++; });
+  var lbl={libre:'Libres',ocupada:'Ocupadas',limpiar:'Por limpiar'};
+  $('#estado-mesas').innerHTML = ['ocupada','libre','limpiar'].map(function(k){
+    return '<div class="hoy-row"><div class="hoy-main"><b>'+lbl[k]+'</b><span>'+porEstado[k]+' de '+MESAS.length+' mesas</span></div><span class="pill p-'+(k==='ocupada'?'nuevo':k==='limpiar'?'en_preparacion':'listo')+'"><span class="dot"></span>'+porEstado[k]+'</span></div>';
+  }).join('');
+
+  /* últimos pedidos */
+  var ult = hoy.filter(function(p){ return p.origen!=='mesa'; }).sort(function(a,b){ return b.creado-a.creado; }).slice(0,5);
+  $('#ultimos').innerHTML = ult.map(function(p){
+    return '<div class="hoy-row"><div class="hoy-time">'+horaDe(p.creado)+'</div><div class="hoy-main"><b>'+p.cod+' · '+esc(nombreCliente(p))+'</b><span>'+pedidoPlatos(p)+' plato(s) · '+colones(pedidoTotal(p))+'</span></div>'+pillOrigen(p.origen)+'</div>';
+  }).join('') || '<div class="note">Sin pedidos todavía.</div>';
+}
+
+/* ================= DETALLE DEL PEDIDO (modal) ================= */
+var pedAbierto=null;
+function openPedido(id){
+  var p = PEDIDOS.filter(function(x){return x.id===id;})[0];
+  if(!p) return;
+  pedAbierto = id;
+  var cli = clienteDe(p);
+  $('#m-title').textContent = 'Pedido '+p.cod;
+  $('#m-sub').textContent = ORG[p.origen].t+(p.mesa?' · Mesa '+p.mesa:'')+' · '+PAG[p.pago].t+' · entró '+horaDe(p.creado);
+  var items = p.items.map(function(it){
+    var pl=PLATO[it.p];
+    return '<div class="info-row"><span class="k">'+it.c+' × '+esc(pl.nombre)+(pl.agotado?' <span class="pill agotado" style="font-size:10px">agotado</span>':'')+'</span><span class="v">'+colones(lineaTotal(it))+'</span></div>';
+  }).join('');
+  var tl = (p.hist&&p.hist.length ? p.hist : [{e:p.estado, hh: horaDe(p.creado)}]).map(function(h){
+    return '<li><span class="hh">'+h.hh+'</span><span class="dd">'+EST[h.e].t+'</span></li>';
+  }).join('');
+  var acciones = [];
+  var sig = proximoEstado(p.estado);
+  if(p.estado==='nuevo') acciones.push('<button class="btn amber sm" onclick="avanzarPedido(\''+p.id+'\',\'confirmado\')">Confirmar pedido</button>');
+  else if(sig && p.estado!=='entregado') acciones.push('<button class="btn primary sm" onclick="avanzarPedido(\''+p.id+'\')">Marcar '+EST[sig].t.toLowerCase()+'</button>');
+  if(p.estado!=='cancelado' && p.estado!=='entregado') acciones.push('<button class="btn sm" onclick="cancelarPedido(\''+p.id+'\')">Cancelar pedido</button>');
+  if(!p.verificado && p.estado!=='cancelado') acciones.push('<button class="btn sm" onclick="verificarCobro(\''+p.id+'\')">Marcar cobro verificado</button>');
+
+  $('#m-body').innerHTML =
+    '<div class="grid g2">'
+    + '<div class="card"><div class="hd"><h3>Cliente</h3>'+pillOrigen(p.origen)+'</div><div class="bd">'
+      + '<div class="info-row"><span class="k">Nombre</span><span class="v">'+esc(cli.nombre)+'</span></div>'
+      + '<div class="info-row"><span class="k">WhatsApp</span><span class="v">'+esc(cli.tel||'—')+'</span></div>'
+      + '<div class="info-row"><span class="k">Zona</span><span class="v">'+esc(cli.zona||'—')+'</span></div>'
+      + '<div class="info-row"><span class="k">Estado</span><span class="v">'+EST[p.estado].t+'</span></div>'
+      + '<div class="info-row"><span class="k">Pago</span><span class="v">'+PAG[p.pago].t+(p.verificado?' · verificado':' · por verificar')+'</span></div>'
+    + '</div></div>'
+    + '<div class="card"><div class="hd"><h3>Platos</h3><span style="font-size:11.5px;color:var(--gray)">'+pedidoPlatos(p)+' plato(s)</span></div><div class="bd">'
+      + items
+      + (p.nota? '<div class="note" style="margin-top:10px"><b>Nota del cliente:</b> '+esc(p.nota)+'</div>':'')
+      + '<div class="info-row" style="font-size:15px;margin-top:8px"><span class="k" style="color:var(--ink);font-weight:600">Total</span><span class="v" style="color:var(--brand);font-size:16px">'+colones(pedidoTotal(p))+'</span></div>'
+    + '</div></div>'
+    + '<div class="card" style="grid-column:1/-1"><div class="hd"><h3>Historial del pedido</h3></div><div class="bd"><ul class="tl">'+tl+'</ul></div></div>'
+    + '<div class="card" style="grid-column:1/-1" id="tour-aviso"><div class="hd"><h3>Avisar al cliente por WhatsApp</h3><span class="pill o-whatsapp"><span class="dot"></span>Desde +506 8512 0196</span></div><div class="bd">'
+      + avisoWhatsApp(p)
+    + '</div></div>'
+    + '</div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'
+      + (acciones.join('')||'<span class="note">Este pedido ya está '+EST[p.estado].t.toLowerCase()+'.</span>')
+      + '<button class="btn sm" onclick="closeModal()">Cerrar</button>'
+    + '</div>';
+  openModal();
+}
+function avisoWhatsApp(p){
+  var cli=clienteDe(p);
+  var saludo='Hola '+shortName(cli.nombre)+', le escribimos de Soda A Lo Tico.';
+  var cuerpo;
+  if(p.estado==='nuevo') cuerpo='Recibimos su pedido '+p.cod+' ('+p.items.map(function(it){return it.c+' '+PLATO[it.p].nombre;}).join(', ')+') por un total de '+colones(pedidoTotal(p))+'. ¿Nos confirma para ponerlo en preparación?';
+  else if(p.estado==='en_preparacion') cuerpo='Su pedido '+p.cod+' ya está en preparación. Total '+colones(pedidoTotal(p))+'. Le avisamos en cuanto esté listo.';
+  else if(p.estado==='listo') cuerpo='Su pedido '+p.cod+' ya está listo'+(p.origen==='mesa'?' en la mesa '+p.mesa:'')+'. Total '+colones(pedidoTotal(p))+'. ¡Buen provecho!';
+  else cuerpo='Su pedido '+p.cod+' quedó registrado por '+colones(pedidoTotal(p))+'. Gracias por preferirnos.';
+  var texto = saludo+' '+cuerpo+' — Soda A Lo Tico, Calle 130, Escazú.';
+  return '<div class="wa-box"><div class="wa-top"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:15px;height:15px"><path d="M21 11.5a8.5 8.5 0 0 1-12.7 7.3L3 20l1.3-5.1A8.5 8.5 0 1 1 21 11.5z"/></svg>'+esc(cli.nombre)+'<span style="margin-left:auto;font-weight:400;opacity:.85;font-size:11.5px">'+esc(cli.tel||'sin número')+'</span></div>'
+    + '<div class="wa-thread"><div class="wa-msg out">'+esc(texto)+'<div class="tm">maqueta · no se envía ✓✓</div></div></div></div>'
+    + '<div class="note" style="margin-top:10px">Maqueta del mensaje. En el sistema real saldría desde el WhatsApp de la soda (<b>+506 8512 0196</b>) al cliente. En esta demo <b>no se envía nada</b>.</div>';
+}
+
+/* ================= AVANZAR / CANCELAR ESTADO ================= */
+function avanzarPedido(id, forzar){
+  var p = PEDIDOS.filter(function(x){return x.id===id;})[0];
+  if(!p) return;
+  var sig = forzar || proximoEstado(p.estado);
+  if(!sig){ toast('Ese pedido ya está entregado.'); return; }
+  p.estado = sig;
+  p.hist = p.hist || [];
+  var d=new Date();
+  p.hist.push({e:sig, hh:horaDe(d)});
+  refrescarTodo();
+  toast('Pedido '+p.cod+' → '+EST[sig].t+'.');
+  if(pedAbierto===id){ openPedido(id); }
+}
+function cancelarPedido(id){
+  var p = PEDIDOS.filter(function(x){return x.id===id;})[0];
+  if(!p) return;
+  p.estado='cancelado'; p.hist.push({e:'cancelado', hh:horaDe(new Date())});
+  refrescarTodo();
+  toast('Pedido '+p.cod+' cancelado.');
+  if(pedAbierto===id){ openPedido(id); }
+}
+function verificarCobro(id){
+  var p = PEDIDOS.filter(function(x){return x.id===id;})[0];
+  if(!p) return;
+  p.verificado=true;
+  refrescarTodo();
+  toast('Cobro del pedido '+p.cod+' marcado como verificado.');
+  if(pedAbierto===id){ openPedido(id); }
+}
+function refrescarTodo(){
+  renderPanel(); renderPedidos(); renderMesas(); renderCocina(); renderCarta(); renderClientes(); renderCaja(); renderInformes();
+}
+</script>
